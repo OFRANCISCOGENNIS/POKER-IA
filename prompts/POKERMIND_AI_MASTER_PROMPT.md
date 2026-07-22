@@ -97,8 +97,8 @@ Interface premium inspirada em GTO Wizard, PokerCraft, Notion, Linear e Raycast:
 - **Frontend:** Next.js + React (web) e Flutter (mobile/desktop) — escolher UM framework mobile, não ambos.
 - **Backend:** Node.js ou Python (FastAPI) para APIs; workers Python para simulações e parsing de HH.
 - **Dados:** PostgreSQL (Supabase) + Redis (cache de cálculos) + SQLite (modo offline).
-- **IA:** API do Claude para o coach conversacional e explicações; modelos próprios (TensorFlow/PyTorch) apenas para classificação de perfis e detecção de leaks.
-- **Sync:** cloud-first com fila offline e backup automático.
+- **IA / Inteligência:** 100% local e offline — **sem APIs externas e sem chaves**: motores de cálculo próprios (equity Monte Carlo, pot odds/EV, MDF, ICM Malmuth-Harville), coach baseado em regras e conteúdo embutido no app, e (opcional) modelos locais leves para classificação de perfis e detecção de leaks.
+- **Sync:** offline-first — tudo funciona sem conta, sem servidor e sem conexão; backup e exportação locais (JSON/PDF/PNG).
 
 ## 8. CRITÉRIOS DE QUALIDADE
 
