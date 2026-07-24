@@ -305,10 +305,245 @@
     }));
   }
 
+  // ---------- Simulador de variância / risco de ruína ----------
+
+  // Amostra de uma normal padrão (Box-Muller).
+  function gauss() {
+    let u = 0, v = 0;
+    while (u === 0) u = Math.random();
+    while (v === 0) v = Math.random();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+
+  function quantile(sorted, q) {
+    if (!sorted.length) return 0;
+    const pos = (sorted.length - 1) * q;
+    const lo = Math.floor(pos), hi = Math.ceil(pos);
+    if (lo === hi) return sorted[lo];
+    return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+  }
+
+  // winrate e stdDev em bb/100. bankroll e resultados em bb.
+  function simulateVariance({ winrate, stdDev, hands, bankroll, runs }) {
+    if (!(hands > 0)) throw new Error('Informe um número de mãos maior que zero.');
+    if (!(stdDev > 0)) throw new Error('O desvio-padrão (bb/100) deve ser maior que zero.');
+    runs = runs || 10000;
+    const blocks = hands / 100;                     // cada bloco = 100 mãos
+    const muBlock = winrate;                         // média por bloco
+    const sdBlock = stdDev;                          // desvio por bloco
+    const wholeBlocks = Math.floor(blocks);
+    const frac = blocks - wholeBlocks;
+
+    const finals = [];
+    let ruined = 0, losers = 0;
+    let sumMaxDown = 0, worstDown = 0;
+
+    for (let r = 0; r < runs; r++) {
+      let cum = 0, peak = 0, maxDown = 0, hitRuin = false;
+      for (let b = 0; b < wholeBlocks; b++) {
+        cum += muBlock + sdBlock * gauss();
+        if (cum > peak) peak = cum;
+        const dd = peak - cum;
+        if (dd > maxDown) maxDown = dd;
+        if (bankroll != null && cum <= -bankroll) hitRuin = true;
+      }
+      if (frac > 0) {
+        cum += frac * muBlock + Math.sqrt(frac) * sdBlock * gauss();
+        if (cum > peak) peak = cum;
+        const dd = peak - cum;
+        if (dd > maxDown) maxDown = dd;
+        if (bankroll != null && cum <= -bankroll) hitRuin = true;
+      }
+      finals.push(cum);
+      if (cum < 0) losers++;
+      if (hitRuin) ruined++;
+      sumMaxDown += maxDown;
+      if (maxDown > worstDown) worstDown = maxDown;
+    }
+
+    finals.sort((a, b) => a - b);
+    const mean = finals.reduce((a, b) => a + b, 0) / runs;
+    // Risco de ruína analítico (vida infinita), válido só com winrate > 0.
+    let analyticRoR = null;
+    if (bankroll != null && winrate > 0) {
+      analyticRoR = Math.exp(-2 * winrate * bankroll / (stdDev * stdDev));
+    } else if (bankroll != null && winrate <= 0) {
+      analyticRoR = 1; // sem vantagem, ruína é certa no longo prazo
+    }
+
+    return {
+      runs, hands, expectedProfit: winrate * blocks, meanProfit: mean,
+      p05: quantile(finals, 0.05), p25: quantile(finals, 0.25),
+      median: quantile(finals, 0.5), p75: quantile(finals, 0.75),
+      p95: quantile(finals, 0.95),
+      probLoss: losers / runs,
+      riskOfRuinSim: bankroll != null ? ruined / runs : null,
+      riskOfRuinAnalytic: analyticRoR,
+      avgMaxDownswing: sumMaxDown / runs, worstMaxDownswing: worstDown,
+    };
+  }
+
+  // ---------- HUD: classificação de perfil de adversário ----------
+
+  // stats: {vpip, pfr, threeBet, foldToCbet, sampleSize} em %.
+  function classifyOpponent(stats) {
+    const vpip = +stats.vpip, pfr = +stats.pfr;
+    const tb = stats.threeBet == null || stats.threeBet === '' ? null : +stats.threeBet;
+    const ftc = stats.foldToCbet == null || stats.foldToCbet === '' ? null : +stats.foldToCbet;
+    const n = stats.sampleSize == null || stats.sampleSize === '' ? null : +stats.sampleSize;
+    if (isNaN(vpip) || isNaN(pfr)) throw new Error('Informe pelo menos VPIP e PFR.');
+    if (pfr > vpip + 0.5) throw new Error('PFR não pode ser maior que VPIP.');
+
+    const gap = vpip - pfr;              // passividade pré-flop
+    const passive = gap > 8;
+    let label, desc, exploits;
+
+    if (vpip >= 45 && pfr >= 28) {
+      label = 'Maniac';
+      desc = 'Volume enorme de apostas e raises, muito blefe e agressão descontrolada.';
+      exploits = [
+        'Aperte o range e deixe-o blefar: pague mais leve e faça value bets menores, deixando-o apostar por você.',
+        'Evite blefar de volta — reblefe raramente; prefira bluff-catch com mãos de showdown médio.',
+        'Arma principal: paciência + trap. Slowplay mãos fortes e deixe-o encher o pote.',
+      ];
+    } else if (vpip >= 40 && passive) {
+      label = 'Calling Station / Fish';
+      desc = 'Joga mãos demais e paga demais; raramente agride sem valor.';
+      exploits = [
+        'Aposte valor fino e grosso implacavelmente — value bet em 3 ruas com top pair decente; ele paga com pior.',
+        'Corte quase todos os blefes: contra quem não folda, blefe é queimar fichas.',
+        'Aumente o sizing de valor (75–100% do pote) — a elasticidade dele ao preço é baixa.',
+      ];
+    } else if (vpip <= 15) {
+      label = 'Nit';
+      desc = 'Extremamente tight; entra no pote só com mãos premium.';
+      exploits = [
+        'Roube blinds e c-bete relentlessly — ele foldará a maioria dos flops.',
+        'Respeite a agressão dele: 3-bet, raise ou aposta grande de um Nit é quase sempre valor real — folde marginais.',
+        'Não pague river grande contra ele sem uma mão muito forte.',
+      ];
+    } else if (vpip >= 26 && vpip <= 40 && pfr >= 20 && gap <= 10) {
+      label = 'LAG (Loose-Aggressive)';
+      desc = 'Range largo mas agressivo e balanceado; aplica pressão constante.';
+      exploits = [
+        'Defenda mais amplo contra roubos e c-bets — respeitando o MDF, ele blefa o suficiente para que folds demais sangrem.',
+        'Escolha spots para 4-bet/reblefe: como abre e 3-beta muito, o range dele é mais fraco do que parece.',
+        'Jogue mais pots em posição contra ele; fora de posição, controle o tamanho do pote.',
+      ];
+    } else if (vpip >= 16 && vpip <= 25 && gap <= 7) {
+      label = 'TAG (Tight-Aggressive) / Reg';
+      desc = 'Sólido e disciplinado: range tight, agressão seletiva. Perfil de regular.';
+      exploits = [
+        'Ataque as frequências: se folda muito ao c-bet (>55%), blefe mais em boards secos; se defende demais, value bet mais fino.',
+        'Evite guerras de blefe grandes — ele é balanceado; ganhe nas margens e contra os stacks fracos da mesa.',
+        'Observe capped ranges: quando ele apenas paga (não raise), ataque turns/rivers que não ajudam a mão média dele.',
+      ];
+    } else if (vpip >= 30 && passive) {
+      label = 'Whale / Loose-Passivo';
+      desc = 'Joga muitas mãos, passivo, mas com dinheiro e disposto a pagar.';
+      exploits = [
+        'Isole pré-flop com sizing maior para jogar heads-up em posição.',
+        'Value bet consistente; não tente blefá-lo para fora — ele quer ver showdown.',
+        'Evite fancy plays: linhas simples e diretas extraem mais valor.',
+      ];
+    } else {
+      label = 'Reg equilibrado / Indefinido';
+      desc = 'Perfil dentro da média; sem desvio estatístico marcante nas amostras dadas.';
+      exploits = [
+        'Continue coletando leituras: com amostra pequena, jogue mais próximo do GTO até um leak aparecer.',
+        'Foque em stats específicos (fold to c-bet, fold to 3-bet) para achar a fraqueza pontual.',
+        'Ataque tendências de sizing e timing em vez de assumir um estilo global.',
+      ];
+    }
+
+    const notes = [];
+    if (n != null && n < 50) notes.push('Amostra pequena (' + n + ' mãos): a classificação é provisória — trate como hipótese, não como certeza.');
+    if (ftc != null && ftc >= 55) notes.push('Fold to c-bet alto (' + ftc + '%): aumente a frequência de c-bet de blefe contra ele.');
+    if (ftc != null && ftc <= 35 && ftc >= 0) notes.push('Fold to c-bet baixo (' + ftc + '%): reduza blefes e aposte mais para valor.');
+    if (tb != null && tb >= 9) notes.push('3-bet alto (' + tb + '%): o range de 3-bet é polarizado/largo — considere 4-bet leve e call em posição.');
+    if (tb != null && tb <= 3 && tb >= 0) notes.push('3-bet baixo (' + tb + '%): quando ele 3-beta, é valor forte — respeite.');
+
+    return { label, desc, gap, exploits, notes };
+  }
+
+  // ---------- Parser de hand history (PokerStars) ----------
+
+  function parsePokerStarsHand(text) {
+    const lines = (text || '').split(/\r?\n/).map((l) => l.trim());
+    if (!lines.length || !/PokerStars/i.test(lines[0])) {
+      throw new Error('Formato não reconhecido. Cole uma mão do PokerStars (a primeira linha deve começar com "PokerStars Hand" ou "PokerStars Game").');
+    }
+    const hand = {
+      site: 'PokerStars', gameType: 'Cash', stakes: null, button: null,
+      hero: null, heroCards: null, players: [], board: [], streets: {},
+    };
+    const h = lines[0];
+    const mStake = h.match(/\(([^)]*\/[^)]*)\)/);
+    if (mStake) hand.stakes = mStake[1];
+    if (/Tournament/i.test(h)) hand.gameType = 'Torneio';
+
+    const mBtn = (lines.find((l) => /is the button/.test(l)) || '').match(/Seat #(\d+) is the button/);
+    if (mBtn) hand.button = +mBtn[1];
+
+    let street = 'preflop';
+    hand.streets.preflop = [];
+    for (const l of lines) {
+      let m;
+      if ((m = l.match(/^Seat (\d+): (.+?) \(\D*([\d.,]+)/))) {
+        hand.players.push({ seat: +m[1], name: m[2], stack: m[3] });
+        continue;
+      }
+      if ((m = l.match(/^Dealt to (.+?) \[(.+?)\]/))) {
+        hand.hero = m[1]; hand.heroCards = m[2];
+        continue;
+      }
+      if (/^\*\*\* FLOP \*\*\*/.test(l)) {
+        street = 'flop'; hand.streets.flop = [];
+        const b = l.match(/\[(.+?)\]/); if (b) hand.board = b[1].split(/\s+/);
+        continue;
+      }
+      if (/^\*\*\* TURN \*\*\*/.test(l)) {
+        street = 'turn'; hand.streets.turn = [];
+        const b = l.match(/\[[^\]]*\]\s*\[(.+?)\]/); if (b) hand.board.push(b[1]);
+        continue;
+      }
+      if (/^\*\*\* RIVER \*\*\*/.test(l)) {
+        street = 'river'; hand.streets.river = [];
+        const b = l.match(/\[[^\]]*\]\s*\[(.+?)\]/); if (b) hand.board.push(b[1]);
+        continue;
+      }
+      if (/^\*\*\* SHOW ?DOWN \*\*\*/.test(l)) { street = 'showdown'; hand.streets.showdown = []; continue; }
+      if (/^\*\*\* SUMMARY \*\*\*/.test(l)) { street = 'summary'; break; }
+      // Ações de jogadores
+      if (/: (folds|checks|calls|bets|raises|posts|shows|mucks)/.test(l) && street !== 'summary') {
+        (hand.streets[street] = hand.streets[street] || []).push(l);
+      }
+    }
+    if (!hand.hero) throw new Error('Não encontrei a linha "Dealt to ..." — a mão precisa conter as cartas do herói.');
+
+    // Deriva a posição do herói a partir do botão (aproximação por assento).
+    if (hand.button != null && hand.players.length) {
+      const seats = hand.players.map((p) => p.seat).sort((a, b) => a - b);
+      const n = seats.length;
+      const btnIdx = seats.indexOf(hand.button);
+      const heroPlayer = hand.players.find((p) => p.name === hand.hero);
+      if (heroPlayer && btnIdx >= 0) {
+        const heroIdx = seats.indexOf(heroPlayer.seat);
+        const rel = ((heroIdx - btnIdx) % n + n) % n; // 0 = botão
+        const names6 = ['BTN', 'SB', 'BB', 'UTG', 'MP', 'CO'];
+        const names9 = ['BTN', 'SB', 'BB', 'UTG', 'UTG+1', 'MP', 'MP+1', 'HJ', 'CO'];
+        const tbl = n <= 6 ? names6 : names9;
+        hand.heroPosition = tbl[rel] || ('pos+' + rel);
+      }
+    }
+    return hand;
+  }
+
   const API = {
     RANK_CHARS, SUIT_CHARS, HAND_CATEGORIES,
     parseCards, cardText, evaluate7, categoryOf,
     parseRange, equityVsRange, oddsAnalysis, icmEquity,
+    simulateVariance, classifyOpponent, parsePokerStarsHand,
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
