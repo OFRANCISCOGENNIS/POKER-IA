@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PokerMind AI — 100% Offline</title>
+<style>
+  :root {
+    --bg: #0b0e14;
+    --panel: rgba(255, 255, 255, 0.04);
+    --panel-border: rgba(255, 255, 255, 0.08);
+    --text: #e6e9f0;
+    --muted: #8a91a3;
+    --accent: #4f8cff;
+    --green: #34c98e;
+    --red: #ef5f74;
+    --amber: #e8b93e;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: radial-gradient(1200px 600px at 70% -10%, #16213a 0%, var(--bg) 55%);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Inter", sans-serif;
+    min-height: 100vh;
+    padding: 24px 16px 60px;
+  }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 6px; flex-wrap: wrap; }
+  h1 { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.02em; }
+  .badge {
+    font-size: 0.72rem; font-weight: 600; padding: 4px 10px; border-radius: 999px;
+    background: rgba(52, 201, 142, 0.14); color: var(--green); border: 1px solid rgba(52, 201, 142, 0.3);
+  }
+  .sub { color: var(--muted); font-size: 0.9rem; margin-bottom: 22px; }
+  nav { display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; }
+  nav button {
+    background: var(--panel); border: 1px solid var(--panel-border); color: var(--muted);
+    padding: 9px 16px; border-radius: 10px; cursor: pointer; font-size: 0.9rem; font-weight: 500;
+    transition: all 0.18s ease;
+  }
+  nav button:hover { color: var(--text); border-color: rgba(255,255,255,0.2); }
+  nav button.active { background: rgba(79, 140, 255, 0.15); color: var(--accent); border-color: rgba(79, 140, 255, 0.4); }
+  section.tab { display: none; }
+  section.tab.active { display: block; animation: fade 0.2s ease; }
+  @keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  .card {
+    background: var(--panel); border: 1px solid var(--panel-border); border-radius: var(--radius);
+    padding: 20px; margin-bottom: 16px; backdrop-filter: blur(8px);
+  }
+  .card h2 { font-size: 1.05rem; margin-bottom: 4px; }
+  .card .hint { color: var(--muted); font-size: 0.82rem; margin-bottom: 14px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+  label { display: block; font-size: 0.78rem; color: var(--muted); margin-bottom: 5px; font-weight: 500; }
+  input, select, textarea {
+    width: 100%; background: rgba(0,0,0,0.3); border: 1px solid var(--panel-border);
+    border-radius: 9px; color: var(--text); padding: 9px 11px; font-size: 0.92rem; font-family: inherit;
+    transition: border-color 0.15s ease;
+  }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
+  textarea { resize: vertical; min-height: 64px; }
+  .btn {
+    margin-top: 14px; background: var(--accent); border: none; color: #fff; font-weight: 600;
+    padding: 11px 22px; border-radius: 10px; cursor: pointer; font-size: 0.92rem;
+    transition: transform 0.15s ease, opacity 0.15s ease;
+  }
+  .btn:hover { opacity: 0.9; transform: translateY(-1px); }
+  .result { margin-top: 16px; display: none; }
+  .result.show { display: block; animation: fade 0.2s ease; }
+  .stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .stat {
+    background: rgba(0,0,0,0.25); border: 1px solid var(--panel-border); border-radius: 10px; padding: 12px;
+  }
+  .stat .k { font-size: 0.72rem; color: var(--muted); margin-bottom: 3px; }
+  .stat .v { font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .good { color: var(--green); } .bad { color: var(--red); } .warn { color: var(--amber); }
+  .formula {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.8rem; color: var(--muted);
+    background: rgba(0,0,0,0.3); border-radius: 8px; padding: 10px 12px; margin-top: 8px; overflow-x: auto;
+  }
+  .verdict { font-size: 0.95rem; line-height: 1.55; margin-top: 10px; }
+  .bar-wrap { background: rgba(0,0,0,0.35); border-radius: 6px; height: 22px; display: flex; overflow: hidden; margin: 10px 0; }
+  .bar-win { background: var(--green); } .bar-tie { background: var(--amber); } .bar-lose { background: var(--red); }
+  table { width: 100%; border-collapse: collapse; font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--panel-border); }
+  th { color: var(--muted); font-weight: 500; font-size: 0.76rem; }
+  .error { color: var(--red); font-size: 0.86rem; margin-top: 12px; display: none; }
+  .error.show { display: block; }
+  details { border: 1px solid var(--panel-border); border-radius: 10px; margin-bottom: 10px; background: rgba(0,0,0,0.2); }
+  details summary { padding: 13px 16px; cursor: pointer; font-weight: 600; font-size: 0.92rem; list-style: none; }
+  details summary::before { content: "▸ "; color: var(--accent); }
+  details[open] summary::before { content: "▾ "; }
+  details .body { padding: 0 16px 15px; color: var(--muted); font-size: 0.88rem; line-height: 1.6; }
+  details .body b { color: var(--text); }
+  .range-grid { display: grid; grid-template-columns: repeat(13, 1fr); gap: 2px; max-width: 520px; }
+  .range-grid .cell {
+    aspect-ratio: 1; display: flex; align-items: center; justify-content: center;
+    font-size: 0.62rem; font-weight: 600; border-radius: 3px; cursor: pointer; user-select: none;
+    background: rgba(0,0,0,0.3); border: 1px solid transparent; color: var(--muted);
+    transition: background 0.1s ease;
+  }
+  .range-grid .cell.pair { color: var(--text); }
+  .range-grid .cell.on { background: var(--accent); color: #fff; border-color: rgba(255,255,255,0.25); }
+  .range-grid .cell:hover { border-color: rgba(255,255,255,0.3); }
+  footer { margin-top: 30px; color: var(--muted); font-size: 0.76rem; line-height: 1.6; border-top: 1px solid var(--panel-border); padding-top: 16px; }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #f4f6fb; --panel: rgba(255,255,255,0.7); --panel-border: rgba(0,0,0,0.09); --text: #1a2233; --muted: #5b6478; }
+    body { background: radial-gradient(1200px 600px at 70% -10%, #dfe8ff 0%, var(--bg) 55%); }
+    input, select, textarea, .stat, .formula, .bar-wrap, details { background: rgba(0,0,0,0.04); }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🧠 PokerMind AI</h1>
+    <span class="badge">100% offline — sem API, sem chave, sem conta</span>
+  </header>
+  <p class="sub">Assistente de estudo de poker. Todos os cálculos rodam localmente no seu dispositivo.</p>
+
+  <nav>
+    <button class="active" data-tab="odds">Odds &amp; EV</button>
+    <button data-tab="equity">Equity</button>
+    <button data-tab="icm">ICM</button>
+    <button data-tab="variance">Variância</button>
+    <button data-tab="hud">Perfil / HUD</button>
+    <button data-tab="ranges">Ranges</button>
+    <button data-tab="hh">Histórico</button>
+    <button data-tab="coach">Coach</button>
+  </nav>
+
+  <!-- ODDS -->
+  <section class="tab active" id="tab-odds">
+    <div class="card">
+      <h2>Calculadora de Odds &amp; EV</h2>
+      <p class="hint">Informe o pote (já incluindo a aposta do vilão) e o valor que você precisa pagar.</p>
+      <div class="grid">
+        <div><label>Pote atual (com a aposta do vilão)</label><input type="number" id="odds-pot" placeholder="ex.: 100" min="0" step="any"></div>
+        <div><label>Valor a pagar (call)</label><input type="number" id="odds-call" placeholder="ex.: 25" min="0" step="any"></div>
+        <div><label>Outs (opcional)</label><input type="number" id="odds-outs" placeholder="ex.: 9" min="0" max="21" step="1"></div>
+        <div><label>Ruas restantes</label>
+          <select id="odds-streets">
+            <option value="1">1 (turn→river ou flop→turn)</option>
+            <option value="2">2 (flop até o river, all-in)</option>
+          </select>
+        </div>
+      </div>
+      <button class="btn" id="odds-go">Calcular</button>
+      <p class="error" id="odds-err"></p>
+      <div class="result" id="odds-res"></div>
+    </div>
+  </section>
+
+  <!-- EQUITY -->
+  <section class="tab" id="tab-equity">
+    <div class="card">
+      <h2>Calculadora de Equity (Monte Carlo)</h2>
+      <p class="hint">Cartas no formato <b>Ah Kd</b> (A K Q J T 9…2 + s♠ h♥ d♦ c♣). Range: <b>TT+, AQs+, AKo, A5s, KhQh, random</b>.</p>
+      <div class="grid">
+        <div><label>Sua mão (2 cartas)</label><input type="text" id="eq-hero" placeholder="ex.: Ah Kh"></div>
+        <div><label>Board (0, 3, 4 ou 5 cartas — opcional)</label><input type="text" id="eq-board" placeholder="ex.: Qh Jh 2c"></div>
+        <div><label>Range do vilão</label><input type="text" id="eq-range" placeholder="ex.: TT+, AQs+, AKo"></div>
+        <div><label>Simulações</label>
+          <select id="eq-iters">
+            <option value="20000">20.000 (rápido)</option>
+            <option value="60000" selected>60.000 (padrão)</option>
+            <option value="200000">200.000 (preciso)</option>
+          </select>
+        </div>
+      </div>
+      <button class="btn" id="eq-go">Calcular equity</button>
+      <p class="error" id="eq-err"></p>
+      <div class="result" id="eq-res"></div>
+    </div>
+  </section>
+
+  <!-- ICM -->
+  <section class="tab" id="tab-icm">
+    <div class="card">
+      <h2>Calculadora de ICM (Malmuth-Harville)</h2>
+      <p class="hint">Só para torneios. Compare o valor real em $ (ICM / $EV) com o valor proporcional às fichas (Chip EV).</p>
+      <div class="grid">
+        <div><label>Stacks (um por linha ou separados por vírgula)</label><textarea id="icm-stacks" placeholder="6000&#10;3000&#10;1000"></textarea></div>
+        <div><label>Premiação (do 1º lugar em diante)</label><textarea id="icm-pay" placeholder="50&#10;30&#10;20"></textarea></div>
+      </div>
+      <button class="btn" id="icm-go">Calcular ICM</button>
+      <p class="error" id="icm-err"></p>
+      <div class="result" id="icm-res"></div>
+    </div>
+  </section>
+
+  <!-- VARIANCE -->
+  <section class="tab" id="tab-variance">
+    <div class="card">
+      <h2>Simulador de Variância &amp; Risco de Ruína</h2>
+      <p class="hint">Monte Carlo do seu resultado ao longo das mãos. Winrate e desvio-padrão em bb/100; bankroll em big blinds.</p>
+      <div class="grid">
+        <div><label>Winrate (bb/100)</label><input type="number" id="var-wr" placeholder="ex.: 5" step="any"></div>
+        <div><label>Desvio-padrão (bb/100)</label><input type="number" id="var-sd" placeholder="ex.: 100" min="1" step="any" value="100"></div>
+        <div><label>Mãos a simular</label><input type="number" id="var-hands" placeholder="ex.: 100000" min="100" step="100" value="100000"></div>
+        <div><label>Bankroll (bb, opcional)</label><input type="number" id="var-br" placeholder="ex.: 500" min="0" step="any"></div>
+      </div>
+      <button class="btn" id="var-go">Simular</button>
+      <p class="error" id="var-err"></p>
+      <div class="result" id="var-res"></div>
+    </div>
+  </section>
+
+  <!-- HUD -->
+  <section class="tab" id="tab-hud">
+    <div class="card">
+      <h2>Perfil de Adversário &amp; HUD</h2>
+      <p class="hint">Informe os stats do vilão (em %). Retorna a classificação e 3 ajustes exploratórios concretos.</p>
+      <div class="grid">
+        <div><label>VPIP %</label><input type="number" id="hud-vpip" placeholder="ex.: 24" min="0" max="100" step="any"></div>
+        <div><label>PFR %</label><input type="number" id="hud-pfr" placeholder="ex.: 19" min="0" max="100" step="any"></div>
+        <div><label>3-bet % (opcional)</label><input type="number" id="hud-3bet" placeholder="ex.: 7" min="0" max="100" step="any"></div>
+        <div><label>Fold to c-bet % (opcional)</label><input type="number" id="hud-ftc" placeholder="ex.: 50" min="0" max="100" step="any"></div>
+        <div><label>Amostra (nº de mãos, opcional)</label><input type="number" id="hud-n" placeholder="ex.: 500" min="0" step="1"></div>
+      </div>
+      <button class="btn" id="hud-go">Classificar</button>
+      <p class="error" id="hud-err"></p>
+      <div class="result" id="hud-res"></div>
+    </div>
+  </section>
+
+  <!-- RANGES -->
+  <section class="tab" id="tab-ranges">
+    <div class="card">
+      <h2>Criador de Ranges</h2>
+      <p class="hint">Clique nas células para montar o range. Pares na diagonal, suited acima, offsuit abaixo. Ou digite e aplique um range em texto.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+        <input type="text" id="range-text" placeholder="ex.: TT+, AQs+, AKo" style="flex:1;min-width:200px">
+        <button class="btn" id="range-apply" style="margin:0">Aplicar texto</button>
+        <button class="btn" id="range-clear" style="margin:0;background:transparent;border:1px solid var(--panel-border);color:var(--muted)">Limpar</button>
+      </div>
+      <div id="range-grid" class="range-grid"></div>
+      <div class="stat-row" id="range-stats" style="margin-top:14px"></div>
+      <div class="formula" id="range-export" style="display:none"></div>
+    </div>
+  </section>
+
+  <!-- HAND HISTORY -->
+  <section class="tab" id="tab-hh">
+    <div class="card">
+      <h2>Analisador de Históricos (PokerStars)</h2>
+      <p class="hint">Cole uma mão no formato de texto do PokerStars. O app faz o parse localmente e resume a mão street por street.</p>
+      <label>Hand history</label>
+      <textarea id="hh-input" style="min-height:150px;font-family:ui-monospace,Menlo,monospace;font-size:0.8rem" placeholder="PokerStars Hand #... Hold'em No Limit ..."></textarea>
+      <button class="btn" id="hh-go">Analisar mão</button>
+      <p class="error" id="hh-err"></p>
+      <div class="result" id="hh-res"></div>
+    </div>
+  </section>
+
+  <!-- COACH -->
+  <section class="tab" id="tab-coach">
+    <div class="card">
+      <h2>Coach offline — conceitos essenciais</h2>
+      <p class="hint">Definição → quando usar → quando não usar → exemplo. Conteúdo embutido no app, sem internet.</p>
+      <div id="coach-list"></div>
+    </div>
+  </section>
+
+  <footer>
+    <b>Jogo responsável:</b> poker envolve variância — nenhuma ferramenta garante lucro. Gestão de bankroll conservadora: 30–50 buy-ins (cash), 100+ ABIs (MTT).
+    Esta é uma ferramenta de <b>estudo e revisão pós-sessão</b>: não a utilize durante mãos em andamento em salas que proíbem assistência em tempo real (RTA) — verifique os termos de uso da sua sala.
+    Conteúdo destinado exclusivamente a maiores de 18 anos. Se o jogo deixou de ser diversão, procure ajuda profissional.
+  </footer>
+</div>
+
+<script src="engine.js"></script>
+<script>
+(function () {
+  'use strict';
+  const E = window.PokerEngine;
+  const $ = (id) => document.getElementById(id);
+  const fmt = (x, d = 1) => x.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const pct = (x, d = 1) => fmt(x * 100, d) + '%';
+
+  // Tabs
+  document.querySelectorAll('nav button').forEach((b) => {
+    b.addEventListener('click', () => {
+      document.querySelectorAll('nav button').forEach((x) => x.classList.remove('active'));
+      document.querySelectorAll('section.tab').forEach((x) => x.classList.remove('active'));
+      b.classList.add('active');
+      $('tab-' + b.dataset.tab).classList.add('active');
+    });
+  });
+
+  function showErr(id, msg) { const el = $(id); el.textContent = msg; el.classList.add('show'); }
+  function clearErr(id) { $(id).classList.remove('show'); }
+  function stat(k, v, cls) { return '<div class="stat"><div class="k">' + k + '</div><div class="v ' + (cls || '') + '">' + v + '</div></div>'; }
+
+  // ---------- Odds ----------
+  $('odds-go').addEventListener('click', () => {
+    clearErr('odds-err');
+    const pot = parseFloat($('odds-pot').value);
+    const call = parseFloat($('odds-call').value);
+    const outs = $('odds-outs').value === '' ? null : parseInt($('odds-outs').value, 10);
+    const streetsLeft = parseInt($('odds-streets').value, 10);
+    if (!(pot > 0) || !(call > 0)) return showErr('odds-err', 'Informe pote e valor do call maiores que zero.');
+    if (call > pot) return showErr('odds-err', 'O call não pode ser maior que o pote (o pote deve incluir a aposta do vilão).');
+
+    const r = E.oddsAnalysis({ pot, call, outs, streetsLeft });
+    let html = '<div class="stat-row">'
+      + stat('Pot odds (equity mínima)', pct(r.potOdds))
+      + stat('Break-even', fmt(r.breakEvenPct) + '%');
+    if (r.mdf != null) html += stat('MDF (freq. mín. de defesa)', pct(r.mdf));
+    if (r.equityEstimatePct != null) {
+      html += stat('Sua equity (estimativa)', fmt(r.equityEstimatePct) + '%', r.equityEstimatePct / 100 > r.potOdds ? 'good' : 'bad')
+        + stat('EV do call', (r.evCall >= 0 ? '+' : '') + fmt(r.evCall, 2), r.isPlusEV ? 'good' : 'bad');
+    }
+    html += '</div>';
+    html += '<div class="formula">pot odds = call ÷ (pote + call) = ' + call + ' ÷ ' + (pot + call) + ' = ' + pct(r.potOdds)
+      + '<br>MDF = 1 − bet ÷ (bet + pote antes da aposta) = 1 − ' + call + ' ÷ ' + (call + (pot - call)) + ' = ' + (r.mdf != null ? pct(r.mdf) : '—');
+    if (r.equityEstimatePct != null) {
+      html += '<br>equity ≈ outs × ' + (streetsLeft === 2 ? 4 : 2) + ' (regra de ' + (streetsLeft === 2 ? '4' : '2') + ') = ' + outs + ' × ' + (streetsLeft === 2 ? 4 : 2) + ' = ' + fmt(r.equityEstimatePct) + '% — <b>estimativa</b>, erro típico de ±1–3 p.p.'
+        + '<br>EV = equity × pote − (1 − equity) × call = ' + fmt(r.equityEstimatePct / 100, 2) + ' × ' + pot + ' − ' + fmt(1 - r.equityEstimatePct / 100, 2) + ' × ' + call + ' = ' + fmt(r.evCall, 2);
+    }
+    html += '</div>';
+    if (r.equityEstimatePct != null) {
+      html += '<p class="verdict">' + (r.isPlusEV
+        ? '<b class="good">Call é +EV</b> porque sua equity estimada (' + fmt(r.equityEstimatePct) + '%) é maior que a equity mínima exigida pelas pot odds (' + pct(r.potOdds) + ').'
+        : '<b class="bad">Call é −EV</b> porque sua equity estimada (' + fmt(r.equityEstimatePct) + '%) é menor que a equity mínima exigida pelas pot odds (' + pct(r.potOdds) + '). Implied odds podem compensar se houver stack para ganhar quando você completa — avalie antes de foldar draws fortes.') + '</p>';
+    } else {
+      html += '<p class="verdict">Você precisa de <b>' + pct(r.potOdds) + '</b> de equity para o call ser break-even. Informe os outs para estimar sua equity e o EV.</p>';
+    }
+    const res = $('odds-res'); res.innerHTML = html; res.classList.add('show');
+  });
+
+  // ---------- Equity ----------
+  $('eq-go').addEventListener('click', () => {
+    clearErr('eq-err');
+    const res = $('eq-res'); res.classList.remove('show');
+    try {
+      const hero = E.parseCards($('eq-hero').value);
+      if (!hero || hero.length !== 2) throw new Error('Mão do herói inválida — informe exatamente 2 cartas, ex.: "Ah Kh".');
+      const boardStr = $('eq-board').value.trim();
+      const board = boardStr ? E.parseCards(boardStr) : [];
+      if (board === null || ![0, 3, 4, 5].includes(board.length)) throw new Error('Board inválido — use 0, 3, 4 ou 5 cartas.');
+      const dup = board.find((c) => hero.includes(c));
+      if (dup !== undefined) throw new Error('Carta repetida entre mão e board.');
+      const range = E.parseRange($('eq-range').value);
+      const iters = parseInt($('eq-iters').value, 10);
+
+      const r = E.equityVsRange(hero, board, range, iters);
+      let html = '<div class="stat-row">'
+        + stat('Equity', pct(r.equity), r.equity >= 0.5 ? 'good' : (r.equity >= 0.35 ? 'warn' : 'bad'))
+        + stat('Win', pct(r.win)) + stat('Tie', pct(r.tie)) + stat('Lose', pct(r.lose))
+        + stat('Combos no range', r.combosUsed)
+        + '</div>';
+      html += '<div class="bar-wrap">'
+        + '<div class="bar-win" style="width:' + (r.win * 100) + '%"></div>'
+        + '<div class="bar-tie" style="width:' + (r.tie * 100) + '%"></div>'
+        + '<div class="bar-lose" style="width:' + (r.lose * 100) + '%"></div></div>';
+      html += '<div class="formula">Monte Carlo com ' + r.iters.toLocaleString('pt-BR') + ' simulações — margem de erro ≈ ±' + fmt(r.marginPP, 2) + ' p.p. (95% de confiança). Equity = win + tie/2.</div>';
+      const cats = r.villainCategories.filter((c) => c.pct >= 0.005).sort((a, b) => b.pct - a.pct);
+      if (cats.length) {
+        html += '<h2 style="font-size:0.9rem;margin:16px 0 8px">Mãos finais do vilão no showdown</h2><table><tr><th>Categoria</th><th>Frequência</th></tr>'
+          + cats.map((c) => '<tr><td>' + c.name + '</td><td>' + pct(c.pct) + '</td></tr>').join('') + '</table>';
+      }
+      res.innerHTML = html; res.classList.add('show');
+    } catch (e) { showErr('eq-err', e.message); }
+  });
+
+  // ---------- ICM ----------
+  function parseNums(s) {
+    return (s || '').split(/[\n,;]+/).map((x) => parseFloat(x.trim())).filter((x) => !isNaN(x) && x > 0);
+  }
+  $('icm-go').addEventListener('click', () => {
+    clearErr('icm-err');
+    const res = $('icm-res'); res.classList.remove('show');
+    try {
+      const stacks = parseNums($('icm-stacks').value);
+      const pay = parseNums($('icm-pay').value);
+      const r = E.icmEquity(stacks, pay);
+      let html = '<table><tr><th>#</th><th>Stack</th><th>% das fichas</th><th>$EV (ICM)</th><th>Chip EV</th><th>Pressão de ICM</th></tr>';
+      r.forEach((p, i) => {
+        const diff = p.icmValue - p.chipEvValue;
+        html += '<tr><td>' + (i + 1) + '</td><td>' + p.stack.toLocaleString('pt-BR') + '</td><td>' + pct(p.chipPct)
+          + '</td><td><b>' + fmt(p.icmValue, 2) + '</b></td><td>' + fmt(p.chipEvValue, 2) + '</td><td class="'
+          + (diff >= 0 ? 'good' : 'bad') + '">' + (diff >= 0 ? '+' : '') + fmt(diff, 2) + '</td></tr>';
+      });
+      html += '</table>';
+      html += '<p class="verdict" style="margin-top:12px">Quando o <b>$EV (ICM)</b> é maior que o <b>Chip EV</b>, suas fichas valem mais em dinheiro do que a proporção sugere — stacks curtos e médios sofrem <b>pressão de ICM</b>: aperte os ranges de call e evite flips desnecessários. Big stacks podem alargar o range de pressão (push/resteal), porque o custo em $ de perder fichas é menor para eles.</p>';
+      res.innerHTML = html; res.classList.add('show');
+    } catch (e) { showErr('icm-err', e.message); }
+  });
+
+  // ---------- Coach ----------
+  const CONCEPTS = [
+    ['Pot odds', 'O preço que o pote oferece para o seu call, em equity mínima.',
+      'Sempre que enfrentar uma aposta: compare pot odds com sua equity.',
+      'Não use isoladamente em spots com muitas apostas futuras — combine com implied e reverse implied odds.',
+      'Pote 100, call 25 → pot odds = 25/125 = 20%. Com um flush draw (~18–19% em uma rua), o call puro é levemente −EV, mas implied odds costumam compensar.'],
+    ['MDF (frequência mínima de defesa)', 'A fração do seu range que você precisa defender para o blefe do vilão não ser lucrativo automaticamente: MDF = 1 − bet/(bet+pote).',
+      'Contra apostas de oponentes agressivos e balanceados, para não foldar demais.',
+      'Contra jogadores que quase nunca blefam (nits, calling stations apostando), o MDF perde relevância — folde mais e explore.',
+      'Aposta de meio pote: MDF = 1 − 0,5/1,5 = 67% → você deveria continuar com cerca de 2/3 do range.'],
+    ['C-bet (continuation bet)', 'Aposta do agressor pré-flop no flop, aproveitando a iniciativa e o range mais forte.',
+      'Boards secos que favorecem seu range (ex.: A72 rainbow após open do BTN) — c-bet pequena e frequente.',
+      'Boards molhados que conectam com o range do caller (ex.: 876 two-tone contra BB) — cheque mais, aposte mais polarizado.',
+      'BTN abre, BB paga; flop K72 rainbow → c-bet de 25–33% do pote com quase todo o range é padrão de solver.'],
+    ['Check-raise', 'Cheque com intenção de aumentar após a aposta do vilão — arma de valor e de semi-blefe fora de posição.',
+      'Com mãos fortes em boards que o agressor c-beta muito, e com draws fortes (flush draw, open-ended) como semi-blefe.',
+      'Com mãos médias de showdown (par médio) — elas viram bluff catchers, não raises.',
+      'BB defende vs BTN; flop 964 two-tone com 87s (open-ended) → check-raise mistura valor futuro e fold equity.'],
+    ['Polarização vs merge', 'Range polarizado = muito forte ou blefe (sizings grandes). Range merged/linear = valor decrescente contínuo (sizings menores).',
+      'Polarize no river quando só nuts e blefes fazem sentido; use apostas grandes/overbets.',
+      'Não polarize quando o vilão paga demais — apenas aposte valor mais fino (merge) e blefe menos.',
+      'River que completa o draw: overbet polarizado com flush e com os blefes que não chegaram; check com o resto.'],
+    ['SPR (stack-to-pot ratio)', 'Stack efetivo ÷ pote no flop. Define o comprometimento: SPR baixo (≤3) favorece mãos feitas; SPR alto favorece mãos com potencial (suited connectors, pares pequenos).',
+      'Planeje a mão no flop: com SPR ~2 e top pair, o dinheiro tende a entrar; com SPR 10+, top pair fraco joga pot control.',
+      'Não empilhe 200bb com um par médio só porque "está forte no flop" — SPR alto pede cautela.',
+      'Pote 3-betado com SPR 3,5 e AK em flop A72: comprometa — aposte para valor em três ruas curtas.'],
+    ['ICM', 'Em torneios, fichas não convertem linearmente em dinheiro: dobrar o stack não dobra o $EV. Isso aperta ranges perto de saltos de premiação.',
+      'Bolha, mesa final e satélites: evite flips marginais, pressione stacks médios se você é o big stack.',
+      'Não aplique ICM em cash game — lá 1 ficha = 1 unidade de dinheiro, sempre.',
+      'Bolha de satélite com 5 stacks iguais e 4 prêmios idênticos: até AA pode ser fold contra all-in e call na sua frente — caso extremo clássico de ICM.'],
+    ['Tilt e rotina mental', 'Queda de qualidade de decisão causada por emoção (raiva, injustiça, medo). Sinais: VPIP subindo, apostas por frustração, perseguir perdas.',
+      'Crie um protocolo: reconhecer o gatilho → respirar/pausar → só voltar quando a decisão voltar a ser lógica (modelo de Jared Tendler).',
+      'Não use a sessão para "recuperar" — stop-loss de buy-ins e de tempo definidos antes de jogar.',
+      'Perdeu 2 buy-ins em coolers e percebeu que abriu 3 mesas a mais? Encerre a sessão e revise as mãos amanhã, fora do calor do momento.'],
+  ];
+  $('coach-list').innerHTML = CONCEPTS.map(([t, def, use, avoid, ex]) =>
+    '<details><summary>' + t + '</summary><div class="body">'
+    + '<p><b>O que é:</b> ' + def + '</p>'
+    + '<p><b>Quando usar:</b> ' + use + '</p>'
+    + '<p><b>Quando não usar:</b> ' + avoid + '</p>'
+    + '<p><b>Exemplo:</b> ' + ex + '</p>'
+    + '</div></details>').join('');
+
+  // ---------- Variância ----------
+  $('var-go').addEventListener('click', () => {
+    clearErr('var-err');
+    const res = $('var-res'); res.classList.remove('show');
+    try {
+      const winrate = parseFloat($('var-wr').value);
+      const stdDev = parseFloat($('var-sd').value);
+      const hands = parseInt($('var-hands').value, 10);
+      const brRaw = $('var-br').value;
+      const bankroll = brRaw === '' ? null : parseFloat(brRaw);
+      if (isNaN(winrate)) throw new Error('Informe o winrate em bb/100.');
+      const r = E.simulateVariance({ winrate, stdDev, hands, bankroll, runs: 20000 });
+      const sign = (x) => (x >= 0 ? '+' : '') + fmt(x, 0);
+      let html = '<div class="stat-row">'
+        + stat('EV esperado', sign(r.expectedProfit) + ' bb', r.expectedProfit >= 0 ? 'good' : 'bad')
+        + stat('Mediana (sim.)', sign(r.median) + ' bb')
+        + stat('Prob. de prejuízo', pct(r.probLoss), r.probLoss > 0.3 ? 'warn' : '')
+        + '</div>';
+      html += '<h2 style="font-size:0.9rem;margin:14px 0 8px">Faixa de resultados após ' + hands.toLocaleString('pt-BR') + ' mãos</h2>';
+      html += '<table><tr><th>Percentil</th><th>Resultado (bb)</th><th>Leitura</th></tr>'
+        + '<tr><td>5% (azarão)</td><td>' + sign(r.p05) + '</td><td>só 1 em 20 corridas fica abaixo disso</td></tr>'
+        + '<tr><td>25%</td><td>' + sign(r.p25) + '</td><td>quartil inferior</td></tr>'
+        + '<tr><td>50% (mediana)</td><td>' + sign(r.median) + '</td><td>resultado típico</td></tr>'
+        + '<tr><td>75%</td><td>' + sign(r.p75) + '</td><td>quartil superior</td></tr>'
+        + '<tr><td>95% (sortudo)</td><td>' + sign(r.p95) + '</td><td>só 1 em 20 fica acima disso</td></tr>'
+        + '</table>';
+      html += '<div class="stat-row" style="margin-top:14px">'
+        + stat('Downswing médio', '−' + fmt(r.avgMaxDownswing, 0) + ' bb', 'warn')
+        + stat('Pior downswing', '−' + fmt(r.worstMaxDownswing, 0) + ' bb', 'bad');
+      if (r.riskOfRuinSim != null) {
+        html += stat('Risco de ruína (sim.)', pct(r.riskOfRuinSim), r.riskOfRuinSim > 0.05 ? 'bad' : 'good')
+          + stat('Risco de ruína (analítico)', r.riskOfRuinAnalytic != null ? pct(r.riskOfRuinAnalytic) : '—', r.riskOfRuinAnalytic > 0.05 ? 'bad' : 'good');
+      }
+      html += '</div>';
+      html += '<div class="formula">Monte Carlo com ' + r.runs.toLocaleString('pt-BR') + ' corridas de ' + hands.toLocaleString('pt-BR') + ' mãos. Cada bloco de 100 mãos ~ Normal(winrate, desvio). Risco de ruína analítico (banca infinita, winrate&gt;0) = e^(−2 × wr × bankroll ÷ desvio²).</div>';
+      html += '<p class="verdict">' + (r.riskOfRuinSim != null && r.riskOfRuinSim > 0.05
+        ? '<b class="bad">Bankroll arriscado.</b> Com esse risco de ruína, considere jogar limites mais baixos ou aumentar a banca — a gestão conservadora sugere 30–50 buy-ins em cash (≈ 3.000–5.000 bb).'
+        : (r.riskOfRuinSim != null ? '<b class="good">Bankroll saudável</b> para esse winrate e variância. Mesmo assim, prepare-se emocionalmente para downswings de ' + fmt(r.avgMaxDownswing, 0) + '+ bb — eles são normais.'
+          : 'Informe o bankroll (bb) para calcular o risco de ruína. Lembre-se: variância é inevitável — nenhum winrate elimina os downswings.')) + '</p>';
+      res.innerHTML = html; res.classList.add('show');
+    } catch (e) { showErr('var-err', e.message); }
+  });
+
+  // ---------- HUD / Perfil ----------
+  $('hud-go').addEventListener('click', () => {
+    clearErr('hud-err');
+    const res = $('hud-res'); res.classList.remove('show');
+    try {
+      const r = E.classifyOpponent({
+        vpip: $('hud-vpip').value, pfr: $('hud-pfr').value,
+        threeBet: $('hud-3bet').value, foldToCbet: $('hud-ftc').value,
+        sampleSize: $('hud-n').value,
+      });
+      let html = '<div class="stat-row">'
+        + stat('Classificação', r.label)
+        + stat('Gap VPIP−PFR', fmt(r.gap, 1) + ' pts', r.gap > 8 ? 'warn' : '')
+        + '</div>';
+      html += '<p class="verdict"><b>' + r.label + ':</b> ' + r.desc + '</p>';
+      html += '<h2 style="font-size:0.9rem;margin:16px 0 8px">3 ajustes exploratórios</h2><ol style="padding-left:20px;line-height:1.7;font-size:0.9rem">'
+        + r.exploits.map((e) => '<li>' + e + '</li>').join('') + '</ol>';
+      if (r.notes.length) {
+        html += '<h2 style="font-size:0.9rem;margin:16px 0 8px">Observações dos stats</h2><ul style="padding-left:20px;line-height:1.7;font-size:0.88rem;color:var(--muted)">'
+          + r.notes.map((n) => '<li>' + n + '</li>').join('') + '</ul>';
+      }
+      res.innerHTML = html; res.classList.add('show');
+    } catch (e) { showErr('hud-err', e.message); }
+  });
+
+  // ---------- Criador de Ranges ----------
+  const RANKS = 'AKQJT98765432'.split('');
+  const rangeState = {}; // "AKs" -> true
+  function comboLabel(i, j) {
+    const hi = RANKS[Math.min(i, j)], lo = RANKS[Math.max(i, j)];
+    if (i === j) return hi + hi;
+    return i < j ? hi + lo + 's' : lo + hi + 'o';
+  }
+  function combosOf(label) {
+    if (/^(.)\1$/.test(label)) return 6;
+    return label.endsWith('s') ? 4 : 12;
+  }
+  function buildGrid() {
+    const g = $('range-grid');
+    let html = '';
+    for (let i = 0; i < 13; i++) {
+      for (let j = 0; j < 13; j++) {
+        const lbl = comboLabel(i, j);
+        const cls = 'cell' + (i === j ? ' pair' : '') + (rangeState[lbl] ? ' on' : '');
+        html += '<div class="' + cls + '" data-lbl="' + lbl + '">' + lbl + '</div>';
+      }
+    }
+    g.innerHTML = html;
+    g.querySelectorAll('.cell').forEach((c) => c.addEventListener('click', () => {
+      const l = c.dataset.lbl;
+      rangeState[l] = !rangeState[l];
+      c.classList.toggle('on', rangeState[l]);
+      updateRangeStats();
+    }));
+  }
+  function updateRangeStats() {
+    const on = Object.keys(rangeState).filter((k) => rangeState[k]);
+    const combos = on.reduce((s, l) => s + combosOf(l), 0);
+    $('range-stats').innerHTML = stat('Mãos selecionadas', on.length)
+      + stat('Combos', combos + ' / 1326')
+      + stat('% do total', pct(combos / 1326));
+    const exp = $('range-export');
+    if (on.length) {
+      exp.style.display = 'block';
+      exp.textContent = on.join(', ');
+    } else { exp.style.display = 'none'; }
+  }
+  $('range-apply').addEventListener('click', () => {
+    clearErr('hud-err');
+    try {
+      const combos = E.parseRange($('range-text').value);
+      Object.keys(rangeState).forEach((k) => delete rangeState[k]);
+      // Converte combos exatos de volta para rótulos de célula.
+      for (const c of combos) {
+        const r1 = (c[0] >> 2) + 2, r2 = (c[1] >> 2) + 2;
+        const s1 = c[0] & 3, s2 = c[1] & 3;
+        const hiR = Math.max(r1, r2), loR = Math.min(r1, r2);
+        const RC = '23456789TJQKA';
+        const hc = RC[hiR - 2], lc = RC[loR - 2];
+        let lbl;
+        if (r1 === r2) lbl = hc + hc;
+        else lbl = hc + lc + (s1 === s2 ? 's' : 'o');
+        rangeState[lbl] = true;
+      }
+      buildGrid(); updateRangeStats();
+    } catch (e) { alert(e.message); }
+  });
+  $('range-clear').addEventListener('click', () => {
+    Object.keys(rangeState).forEach((k) => delete rangeState[k]);
+    buildGrid(); updateRangeStats();
+  });
+  buildGrid(); updateRangeStats();
+
+  // ---------- Analisador de Histórico ----------
+  $('hh-go').addEventListener('click', () => {
+    clearErr('hh-err');
+    const res = $('hh-res'); res.classList.remove('show');
+    try {
+      const h = E.parsePokerStarsHand($('hh-input').value);
+      let html = '<div class="stat-row">'
+        + stat('Formato', h.gameType) + stat('Stakes', h.stakes || '—')
+        + stat('Herói', h.hero) + stat('Cartas', h.heroCards)
+        + (h.heroPosition ? stat('Posição', h.heroPosition) : '')
+        + '</div>';
+      if (h.board.length) html += '<div class="stat-row">' + stat('Board', h.board.join(' ')) + stat('Jogadores', h.players.length) + '</div>';
+      const streetNames = { preflop: 'Pré-flop', flop: 'Flop', turn: 'Turn', river: 'River', showdown: 'Showdown' };
+      for (const key of ['preflop', 'flop', 'turn', 'river', 'showdown']) {
+        const acts = h.streets[key];
+        if (acts && acts.length) {
+          html += '<h2 style="font-size:0.9rem;margin:14px 0 6px">' + streetNames[key] + '</h2>'
+            + '<div class="formula" style="line-height:1.7">' + acts.map((a) => a.replace(/</g, '&lt;')).join('<br>') + '</div>';
+        }
+      }
+      html += '<p class="verdict" style="margin-top:14px">Parse concluído localmente. Para a análise estratégica completa (GTO vs exploit, veredito e EV perdido), use as abas de Equity e Odds com os dados desta mão — o motor não envia nada para a internet.</p>';
+      res.innerHTML = html; res.classList.add('show');
+    } catch (e) { showErr('hh-err', e.message); }
+  });
+})();
+</script>
+</body>
+</html>
